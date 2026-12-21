@@ -16,3 +16,6 @@ fkb_data/*.gml
 /data/fkb_data/*.gml
 results/
 
+# Local LaTeX report (source and generated files)
+report/
+
