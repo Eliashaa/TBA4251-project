@@ -12,7 +12,6 @@ from .geometry import (
     prepare_split_lines,
     split_at_plane_intersections,
     split_footprint,
-    stitch_roof_faces,
 )
 from .models import ReconstructionResult
 from .segmentation import segment_planes
@@ -64,8 +63,6 @@ class RoofReconstructor:
         faces = merge_coplanar_faces(assign_cells(cells, planes, points, geo), planes)
         if not faces:
             raise ReconstructionError("no footprint cells have sufficient plane support")
-        faces = stitch_roof_faces(faces)
-
         result = ReconstructionResult(building_id, footprint, planes, faces, [], leftover)
         if self.config.walls.enabled:
             ground = self.config.walls.ground_z
