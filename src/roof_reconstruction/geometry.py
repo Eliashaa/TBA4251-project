@@ -23,7 +23,7 @@ def _line_parts(geometry) -> Iterable[LineString]:
 
 
 def prepare_split_lines(line_layers: Iterable, footprint: Polygon, config: GeometryConfig) -> list[LineString]:
-    """Keep mapped lines and bridge only short forward gaps at dangling ends."""
+    """Extend dangling lines straight to the first intersection within tolerance."""
     lines: list[LineString] = []
     for layer in line_layers:
         if layer is None or layer.empty:
@@ -41,15 +41,18 @@ def prepare_split_lines(line_layers: Iterable, footprint: Polygon, config: Geome
         targets = unary_union([footprint.boundary, *neighbors])
         for end, previous in ((coords[0], coords[1]), (coords[-1], coords[-2])):
             point = Point(end)
-            distance = targets.distance(point)
-            if not 1e-7 < distance <= config.line_snap_tolerance:
+            if targets.distance(point) <= 1e-7:
                 continue
-            _, target = nearest_points(point, targets)
-            delta = np.asarray(target.coords[0]) - end
             heading = end - previous
-            if delta @ heading < 0.5 * distance * np.linalg.norm(heading):
+            length = np.linalg.norm(heading)
+            if length <= 1e-7 or config.line_snap_tolerance <= 0:
                 continue
-            bridge = LineString([point, target])
+            reach = end + heading / length * config.line_snap_tolerance
+            hits = LineString([end, reach]).intersection(targets)
+            if hits.is_empty:
+                continue
+            _, target = nearest_points(point, hits)
+            bridge = LineString([end, (target.x, target.y)])
             if footprint.buffer(1e-7).covers(bridge):
                 bridges.append(bridge)
     if not bridges:

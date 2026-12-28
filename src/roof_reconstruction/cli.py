@@ -9,7 +9,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 
 from .citygml import write_citygml
-from .config import ReconstructionConfig
+from .config import GeometryConfig, ReconstructionConfig
 from .io import load_point_cloud, load_vector_layers, point_cloud_files, validate_crs
 from .pipeline import ReconstructionError, RoofReconstructor
 from .visualization import plot_diagnostic
@@ -27,6 +27,12 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--ground-z", type=float, help="Fixed base elevation for every building")
     result.add_argument("--distance-threshold", type=float, default=0.12)
     result.add_argument("--min-inliers", type=int, default=40)
+    result.add_argument(
+        "--line-snap-tolerance",
+        type=float,
+        default=GeometryConfig().line_snap_tolerance,
+        help="Maximum gap in metres for snapping FKB linework",
+    )
     result.add_argument("--seed", type=int, default=4251)
     result.add_argument("--allow-missing-crs", action="store_true")
     result.add_argument("--no-plots", action="store_true")
@@ -41,8 +47,9 @@ def _configuration(args) -> ReconstructionConfig:
         min_inliers=args.min_inliers,
         seed=args.seed,
     )
+    geometry = replace(config.geometry, line_snap_tolerance=args.line_snap_tolerance)
     walls = replace(config.walls, ground_z=args.ground_z)
-    return replace(config, segmentation=segmentation, walls=walls)
+    return replace(config, segmentation=segmentation, geometry=geometry, walls=walls)
 
 
 def _write_summary(rows: list[dict], output: Path) -> None:

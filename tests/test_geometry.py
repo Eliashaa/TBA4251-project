@@ -28,6 +28,16 @@ def test_fkb_ridges_keep_mapped_junctions_and_bridge_only_short_gaps():
     assert sorted(cell.area for cell in split_footprint(footprint, lines, 0.5)) == [25, 25, 50]
 
 
+def test_fkb_extension_follows_heading_to_footprint():
+    footprint = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+    ridge = LineString([(0, 0), (9, 5), (9.5, 5.5)])
+    layer = gpd.GeoDataFrame(geometry=[ridge])
+    lines = prepare_split_lines([layer], footprint, GeometryConfig(line_snap_tolerance=0.8))
+
+    assert any(line.equals_exact(LineString([(9.5, 5.5), (10, 6)]), 1e-8) for line in lines)
+    assert len(split_footprint(footprint, lines, 0.5)) == 2
+
+
 def test_split_and_lift_gable_roof():
     footprint = Polygon([(0, 0), (10, 0), (10, 6), (0, 6)])
     cells = split_footprint(footprint, [LineString([(5, 0), (5, 6)])], 0.5)
