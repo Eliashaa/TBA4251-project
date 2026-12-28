@@ -23,7 +23,7 @@ def _line_parts(geometry) -> Iterable[LineString]:
 
 
 def prepare_split_lines(line_layers: Iterable, footprint: Polygon, config: GeometryConfig) -> list[LineString]:
-    """Extend dangling lines straight to the first intersection within tolerance."""
+    """Close nearby gaps, then extend remaining dangling ends straight ahead."""
     lines: list[LineString] = []
     for layer in line_layers:
         if layer is None or layer.empty:
@@ -32,29 +32,38 @@ def prepare_split_lines(line_layers: Iterable, footprint: Polygon, config: Geome
             for line in _line_parts(geometry):
                 lines.extend(_line_parts(line.intersection(footprint)))
 
-    bridges = []
-    for index, line in enumerate(lines):
-        coords = np.asarray(line.coords)[:, :2]
-        if line.is_ring:
-            continue
-        neighbors = [other for i, other in enumerate(lines) if i != index]
-        targets = unary_union([footprint.boundary, *neighbors])
-        for end, previous in ((coords[0], coords[1]), (coords[-1], coords[-2])):
-            point = Point(end)
-            if targets.distance(point) <= 1e-7:
+    bridges: list[LineString] = []
+    interior = footprint.buffer(1e-7)
+    xmin, ymin, xmax, ymax = footprint.bounds
+    ray_length = np.hypot(xmax - xmin, ymax - ymin) + 1e-7
+    for extend in (False, True):
+        existing_bridges = list(bridges)
+        for index, line in enumerate(lines):
+            if line.is_ring:
                 continue
-            heading = end - previous
-            length = np.linalg.norm(heading)
-            if length <= 1e-7 or config.line_snap_tolerance <= 0:
-                continue
-            reach = end + heading / length * config.line_snap_tolerance
-            hits = LineString([end, reach]).intersection(targets)
-            if hits.is_empty:
-                continue
-            _, target = nearest_points(point, hits)
-            bridge = LineString([end, (target.x, target.y)])
-            if footprint.buffer(1e-7).covers(bridge):
-                bridges.append(bridge)
+            coords = np.asarray(line.coords)[:, :2]
+            neighbors = [other for i, other in enumerate(lines) if i != index]
+            targets = unary_union([footprint.boundary, *neighbors, *existing_bridges])
+            for end, previous in ((coords[0], coords[1]), (coords[-1], coords[-2])):
+                point = Point(end)
+                distance = targets.distance(point)
+                if distance <= 1e-7 or (distance > config.line_snap_tolerance) != extend:
+                    continue
+                if extend:
+                    heading = end - previous
+                    length = np.linalg.norm(heading)
+                    if length <= 1e-7:
+                        continue
+                    reach = end + heading / length * ray_length
+                    hits = LineString([end, reach]).intersection(targets)
+                    if hits.is_empty:
+                        continue
+                    _, target = nearest_points(point, hits)
+                else:
+                    _, target = nearest_points(point, targets)
+                bridge = LineString([end, (target.x, target.y)])
+                if interior.covers(bridge):
+                    bridges.append(bridge)
     if not bridges:
         return lines
     # Insert numerically coincident attachment points into the target lines.

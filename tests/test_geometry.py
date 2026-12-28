@@ -13,7 +13,7 @@ from roof_reconstruction.geometry import (
 from roof_reconstruction.models import Plane, RoofFace
 
 
-def test_fkb_ridges_keep_mapped_junctions_and_bridge_only_short_gaps():
+def test_fkb_ridges_keep_mapped_junctions_and_close_gaps():
     footprint = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
     main = LineString([(0, 5), (10, 5)])
     branch = LineString([(5, 5.1), (5, 10)])
@@ -24,18 +24,21 @@ def test_fkb_ridges_keep_mapped_junctions_and_bridge_only_short_gaps():
     assert any(line.equals(branch) for line in lines)
     assert any(line.equals(isolated) for line in lines)
     assert any(line.equals(LineString([(5, 5.1), (5, 5)])) for line in lines)
-    assert len(lines) == 4
-    assert sorted(cell.area for cell in split_footprint(footprint, lines, 0.5)) == [25, 25, 50]
+    assert len(lines) == 6
+    assert sorted(cell.area for cell in split_footprint(footprint, lines, 0.5)) == [10, 25, 25, 40]
 
 
 def test_fkb_extension_follows_heading_to_footprint():
     footprint = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
     ridge = LineString([(0, 0), (9, 5), (9.5, 5.5)])
     layer = gpd.GeoDataFrame(geometry=[ridge])
-    lines = prepare_split_lines([layer], footprint, GeometryConfig(line_snap_tolerance=0.8))
+    lines = prepare_split_lines([layer], footprint, GeometryConfig(line_snap_tolerance=0.25))
 
     assert any(line.equals_exact(LineString([(9.5, 5.5), (10, 6)]), 1e-8) for line in lines)
     assert len(split_footprint(footprint, lines, 0.5)) == 2
+
+    snapped = prepare_split_lines([layer], footprint, GeometryConfig(line_snap_tolerance=0.8))
+    assert any(line.equals_exact(LineString([(9.5, 5.5), (10, 5.5)]), 1e-8) for line in snapped)
 
 
 def test_split_and_lift_gable_roof():
